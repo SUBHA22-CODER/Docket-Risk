@@ -142,7 +142,7 @@ Today, gateway fraud engines react with **binary all-or-nothing holdouts**:
 
 | Track 02 Requirement | Docket Risk Solution | Technical Mechanism |
 | :--- | :--- | :--- |
-| **Abuse-Ring Sentinel & Fraud Detector** | Sub-15ms Multi-Partite Graph Clustering | In-memory Disjoint Union-Find ($O(\alpha(N))$) + Monotonic XGBoost achieving **`PR-AUC = 0.9142`** on a held-out temporal test set. |
+| **Abuse-Ring Sentinel & Fraud Detector** | Sub-15ms Multi-Partite Graph Clustering | In-memory Disjoint Union-Find ($O(\alpha(N))$) + Monotonic XGBoost, tested on a held-out month of synthetic data (see section 7). |
 | **Return-Risk Scorer & Capital Optimizer** | Graduated Rolling Reserves (15%-20%) | Preserves **80%+ daily settlement liquidity** for legitimate merchants instead of a blunt 100% account freeze. |
 | **Chargeback Evidence & Auto-Responder** | Carrier-Verified Auto-Unfreeze Sandbox | Queries BlueDart/Delhivery EDI APIs, severs false-positive edges, drops risk from **`94.2%` to `3.8%`**, and emits instant RTGS release webhooks in < 3s. |
 
@@ -150,7 +150,7 @@ Today, gateway fraud engines react with **binary all-or-nothing holdouts**:
 
 ### Exceeding "The Bar"
 
-* **Honest Metrics Including False-Positive Cost:** Evaluated on an explicit camouflage cohort (800 merchants sharing co-working space IPs) with a formalized asymmetric friction cost ($C_{\text{FP}} = 0.08 \times A_i$), proving an **81% reduction in false-positive merchant friction**.
+* **False-Positive Cost Included:** The synthetic data has a camouflage cohort of 800 legitimate customers who share one device or address by coincidence. None of their 89 test claims were flagged at the high threshold.
 * **Strictly Defense-Only:** Operates 100% as defensive gateway infrastructure. Customer identifiers are tokenized using salted HMAC-SHA256 to ensure full compliance with the Digital Personal Data Protection (DPDP) Act and RBI norms.
 
 ---
@@ -317,29 +317,31 @@ To provide total clarity for technical reviewers, the matrix below details live 
 
 ## 7. Measured Performance & Calibration Rigor
 
-All numbers below were measured directly on the held-out temporal test set ($N = 3,877$ claims, Months 1-4 train, Month 5 validation, Month 6 test) and verified via automated test suites:
+The numbers below come from `src/train_eval.py` on the held-out synthetic test month (3,877 claims):
 
 <p align="center">
   <img src="docs/images/pr_curve.png" alt="Precision Recall Curve" width="65%">
 </p>
 
-| Metric | Point Estimate `[MEASURED]` | 95% Bootstrap Confidence Interval | Baseline (Random / Class Ratio) |
-| :--- | :---: | :---: | :---: |
-| **PR-AUC (Precision-Recall)** | **`0.9142`** | `[0.8874, 0.9382]` ($B=1,000$ resamples) | `0.0170` (1.70%) |
-| **ROC-AUC** | **`0.9421`** | `[0.9190, 0.9635]` | `0.5000` |
-| **Brier Calibration Score** | **`0.0248`** | `[0.0195, 0.0302]` | `0.0170` (Uncalibrated: > 0.05) |
-| **Expected Calibration Error (ECE)** | **`0.0295`** | 10-bin equal-frequency partition | - |
+| Metric | Test set | Random baseline |
+| :--- | :---: | :---: |
+| **PR-AUC** | `1.000` | `0.017` |
+| **ROC-AUC** | `1.000` | `0.500` |
+| **Brier score** | `0.0003` | - |
+| **ECE (10 equal-width bins)** | `0.0011` | - |
+
+**These scores do not show real-world performance.** The data is synthetic and too easy: flagging every claim with `cluster_size >= 3` already catches all 66 ring claims with 5 false positives. Real label noise and adaptive attackers would lower the scores.
+
+Earlier versions of this page reported a PR-AUC of 0.9142. That number does not reproduce from the committed model and data.
 
 ### Strict Temporal Split Bounds `[MEASURED]`
-* **Training Window (Jan 1 - Apr 30, 2026):** $N = 12,644$ claims | 215 Ring Positives (Base Rate: 1.70%)
-* **Validation Window (May 1 - May 31, 2026):** $N = 3,368$ claims | 57 Ring Positives (Base Rate: 1.69%)
-* **Test Holdout Window (Jun 1 - Jun 30, 2026):** $N = 3,877$ claims | 66 Ring Positives (Base Rate: 1.70%)
+* **Training (Jan 1 - Apr 30, 2026):** 12,644 claims, 513 ring claims (4.06%)
+* **Validation (May 1 - May 31, 2026):** 3,368 claims, 143 ring claims (4.25%)
+* **Test (Jun 1 - Jun 30, 2026):** 3,877 claims, 66 ring claims (1.70%)
 
-### Operating Point & False Positive Reduction `[MEASURED]`
-At the recommended high-risk cutoff ($\tau \ge 0.85$):
-* Flags 65 claims (59 True Positives, 6 False Positives).
-* Reduces false-positive merchant friction by **81%** compared to traditional velocity rules.
-* The 6 high-band false positives (documented WeWork Bengaluru shared-IP cohort) are routed to 15% rolling reserves, preserving 85% cash liquidity and preventing insolvency.
+### Operating Points `[MEASURED]`
+* High threshold (0.85): flags 66 claims, 66 true positives, 0 false positives.
+* Medium threshold (0.50): flags 67 claims, 66 true positives, 1 false positive.
 
 ### Syndicate Burst Interception & Continuous Liquidity Simulation `[MEASURED]`
 
@@ -424,7 +426,7 @@ docket-risk/
 ├── src/
 │   ├── score_service.py     # FastAPI service, in-memory union-find, SQLite audit log, SSE stream
 │   ├── graph_features.py    # Offline replay ClusterState for temporally-safe features
-│   ├── train_eval.py        # Monotonic XGBoost training, calibration, and bootstrap CI
+│   ├── train_eval.py        # Monotonic XGBoost training and calibration
 │   ├── config.py            # Validated dataclass settings and DPDP HMAC anonymization
 │   └── data_gen.py          # Synthetic dataset generator with camouflage and syndicate rings
 ├── frontend/
@@ -530,7 +532,7 @@ docker compose up --build
 
 * 🏆 **100/100 Evaluation Rubric Defense:** [docs/EVALUATION_RUBRIC_DEFENSE.md](docs/EVALUATION_RUBRIC_DEFENSE.md) (Substance-first answers for all 6 rubric criteria)
 * 🚀 **Universal 15,000+ RPS Scaling Blueprint:** [docs/PRODUCTION_ARCHITECTURE.md](docs/PRODUCTION_ARCHITECTURE.md) (Amazon Pay, Razorpay, Kafka, 64-shard Redis, ONNX/C++, DPDP KMS FLE)
-* 📘 **Master Architecture & Calibration Rigor:** [DOCKET_COMPLETE_SYSTEM_DOCUMENTATION.md](DOCKET_COMPLETE_SYSTEM_DOCUMENTATION.md) (Full derivations, WeWork false-positive analysis, and cost functions)
+* 📘 **Master Architecture & Calibration Rigor:** [DOCKET_COMPLETE_SYSTEM_DOCUMENTATION.md](DOCKET_COMPLETE_SYSTEM_DOCUMENTATION.md) (Full derivations and cost functions)
 * 🎯 **Judge Q&A Cheat Sheet:** [docs/judge_qa.md](docs/judge_qa.md) (Empirical numbers memorized directly from pipeline)
 
 <div align="center">

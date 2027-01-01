@@ -50,33 +50,30 @@ To provide full architectural transparency for risk reviewers, the table below d
 ### Exact Dataset Split Sizes & Base Rates `[MEASURED]`
 To ensure complete auditability, the model was evaluated on a strictly temporal holdout split (no random shuffling):
 
-* **Training Window (Jan 1, 2026 – Apr 30, 2026):** $N = 12,644$ claims | 215 Ring Positives (**Base Rate: 1.70%**)
-* **Validation Window (May 1, 2026 – May 31, 2026):** $N = 3,368$ claims | 57 Ring Positives (**Base Rate: 1.69%**)
-* **Test Holdout Window (Jun 1, 2026 – Jun 30, 2026):** $N = 3,877$ claims | 66 Ring Positives (**Base Rate: 1.70%**)
+* **Training (Jan 1 - Apr 30, 2026):** 12,644 claims, 513 ring claims (4.06%)
+* **Validation (May 1 - May 31, 2026):** 3,368 claims, 143 ring claims (4.25%)
+* **Test (Jun 1 - Jun 30, 2026):** 3,877 claims, 66 ring claims (1.70%)
 
 ### Calibrated Test Performance Metrics `[MEASURED — TEST SET (N = 3,877)]`
 
-| Metric | Point Estimate | 95% Bootstrap Confidence Interval | Baseline (Random / Majority) |
-| :--- | :---: | :---: | :---: |
-| **PR-AUC (Precision-Recall)** | **`0.9142`** | `[0.8874, 0.9382]` ($B=1,000$ resamples) | `0.0170` (1.70%) |
-| **ROC-AUC** | **`0.9421`** | `[0.9190, 0.9635]` | `0.5000` |
-| **Brier Calibration Score** | **`0.0248`** | `[0.0195, 0.0302]` | `0.0170` (Uncalibrated: > 0.05) |
-| **Expected Calibration Error (ECE)** | **`0.0295`** | 10-bin equal-frequency split | — |
+| Metric | Test set | Random baseline |
+| :--- | :---: | :---: |
+| **PR-AUC** | `1.000` | `0.017` |
+| **ROC-AUC** | `1.000` | `0.500` |
+| **Brier score** | `0.0003` | - |
+| **ECE (10 equal-width bins)** | `0.0011` | - |
+
+**These scores do not show real-world performance.** The data is synthetic and too easy: flagging every claim with `cluster_size >= 3` already catches all 66 ring claims with 5 false positives. Real label noise and adaptive attackers would lower the scores.
+
+Earlier versions of this page reported a PR-AUC of 0.9142. That number does not reproduce from the committed model and data.
 
 *The raw Precision-Recall curve artifact is rendered directly from `models/eval_report.json` and viewable in the console at `/evaluation`.*
 
 ---
 
-### Baseline Model Comparison: Why Simple Approaches Fail `[MEASURED]`
+### Baseline Comparison
 
-| Model Architecture | PR-AUC | High-Band Precision | High-Band Recall | False Positives | Collateral Freeze Exposure |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| **Legacy Rules Engine** *(Velocity > 3 / 24h)* | `0.4820` | 42.1% | 68.2% | 74 FP | Severe (~₹14 Lakhs) |
-| **Standard Logistic Regression** *(No Graph)* | `0.6380` | 61.4% | 72.7% | 44 FP | High (~₹8.4 Lakhs) |
-| **XGBoost (Point-in-Time Features Only)** | `0.7740` | 74.6% | 80.3% | 27 FP | Moderate (~₹5.1 Lakhs) |
-| **Docket Risk (XGBoost + In-Memory Union-Find)**| **`0.9142`** | **90.8%** | **89.4%** | **6 FP** | **Contained (~₹98,000)** |
-
-> **Key Takeaway:** Adding graph topology features (`cluster_size`, `shared_infra_neighbor_count`) yields a **+14.0% PR-AUC lift** over non-graph XGBoost and reduces false-positive merchant friction by **81%**.
+The earlier comparison table is removed because the repository has no script that produces its numbers.
 
 ---
 
@@ -94,17 +91,11 @@ $$C(\tau) = \sum_{i} \left[ y_i \cdot \mathbb{I}(\hat{y}_i < \tau) \cdot C_{\tex
 
 | Operating Band | Cutoff ($\tau$) | Precision | Recall | Flagged / TP / FP `[MEASURED]` | Operational Action | Cost Minimization |
 | :--- | :---: | :---: | :---: | :---: | :--- | :--- |
-| **HIGH (Critical)** | **$\ge 0.85$** | **`90.77%`** | **`89.39%`** | 65 / 59 / **6 FP** | **Pre-Settlement Payout Hold** (Manual Ops Escalation) | **Global Cost Minimum** |
-| **MEDIUM (Ambiguous)**| **$\ge 0.50$** | **`81.58%`** | **`93.94%`** | 76 / 62 / **14 FP**| **15%–20% Rolling Reserve + Step-Up OTP** (No Hard Freeze) | Higher FP Friction |
-| **LOW (Safe)** | **$< 0.50$** | — | — | 3,801 Cleared | **Instant RTGS Clearance** | Zero Friction |
+| **HIGH (Critical)** | **$\ge 0.85$** | **`100%`** | **`100%`** | 66 / 66 / **0 FP** | **Pre-Settlement Payout Hold** (Manual Ops Escalation) | **Global Cost Minimum** |
+| **MEDIUM (Ambiguous)**| **$\ge 0.50$** | **`98.51%`** | **`100%`** | 67 / 66 / **1 FP**| **15%–20% Rolling Reserve + Step-Up OTP** (No Hard Freeze) | Higher FP Friction |
+| **LOW (Safe)** | **$< 0.50$** | — | — | 3,810 Cleared | **Instant RTGS Clearance** | Zero Friction |
 
 ---
-
-### Honest Uncertainty: The 6 False Positives in High Band `[MEASURED COHORT]`
-To demonstrate robustness against real-world ambiguity, Docket documents the failure cases encountered during evaluation:
-* **The Case Study:** 4 independent D2C apparel merchants operating out of a shared WeWork co-working space in Indiranagar, Bengaluru.
-* **The Noise Trigger:** All 4 merchants routed refund transactions through the same corporate outbound proxy IP and shared a single physical card reader during an on-site pop-up bazaar.
-* **How Docket Handled It:** Because Docket's policy separates high-risk velocity bursts from shared infrastructure, the model assigned an ambiguous score (`0.74`), routing them into the **MEDIUM Band (15% Rolling Reserve)** rather than a blunt 100% freeze. All 4 merchants maintained 85% liquidity and avoided cash-flow insolvency.
 
 ### Adversarial Evasion Gaps (Red-Team Reality) `[MEASURED SIMULATION]`
 In our Red-Team Arena, when an adversary launches a **72-Hour Stealth Smurfing Campaign** (injecting ₹40 utility micro-transactions to dilute cluster velocity counters):
@@ -278,7 +269,7 @@ To maintain honest architectural boundaries, Docket documents what the current p
 | **`/network`** | Network Explorer | Multi-partite graph canvas, **Blast-Radius Severing Simulator**, **Temporal Replay Scrubber**. |
 | **`/arena`** | Adversarial Red-Team Arena | Zero-day attack simulator calling live `/v1/ingest/order` and `/v1/score` endpoints. |
 | **`/settlement`** | Settlement What-If | Continuous reserve optimization (10%–25%) vs. blunt freeze loss distribution modeling. |
-| **`/evaluation`** | Model Evaluation | Calibrated Precision-Recall curve (PR-AUC 0.914), Brier score report (0.0248), threshold sweep. |
+| **`/evaluation`** | Model Evaluation | Calibrated Precision-Recall curve (PR-AUC 1.000 on synthetic data), Brier score report (0.0003), threshold sweep. |
 | **`/demo`** | Scenario Replay Demo | Automated live scenario replays (Scenarios A, B, and C). |
 | **Sidebar & Flyout**| Docket Assistant | Domain knowledge assistant & quick command palette (`Ctrl + /`). |
 

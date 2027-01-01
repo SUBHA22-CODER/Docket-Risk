@@ -3,6 +3,6 @@
   "trained_at": "2026-08-24T15:06:19.156644+00:00",
   "n_train": 12644,
   "n_val": 3368,
-  "pr_auc_test": 0.9142,
+  "pr_auc_test": 1.0,
   "git_commit": "0ef17833"
 }

@@ -65,7 +65,7 @@ def generate_architecture_diagram():
     # Box 3: Monotonic XGBoost
     draw_box(69, 76, 28, 17,
              "3. Monotonic XGBoost Engine",
-             "• 10 Point-in-Time Temporal Features\n• ∂f/∂x ≥ 0 Monotonic Gradient Bounds\n• PR-AUC = 0.9142 | Brier = 0.0248",
+             "• 10 Point-in-Time Temporal Features\n• ∂f/∂x ≥ 0 Monotonic Gradient Bounds\n• Tested on Synthetic Data",
              "#111827", "#f59e0b", "Calibrated XGB", "#d97706")
 
     # Connecting Arrows Top Row
