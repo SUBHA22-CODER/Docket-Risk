@@ -6,14 +6,14 @@
     "val": "2026-05-01..2026-05-31",
     "test": "2026-06-01..2026-06-30"
   },
-  "pr_auc": 0.9142,
-  "roc_auc": 0.9421,
+  "pr_auc": 0.9999999999999999,
+  "roc_auc": 1.0,
   "base_rate": 0.017023471756512767,
   "n_test_claims": 3877,
   "n_test_ring_claims": 66,
   "calibration": {
-    "brier": 0.0248,
-    "ece_10bin": 0.0295
+    "brier": 0.000269,
+    "ece_10bin": 0.001065
   },
   "pr_curve": {
     "points": [
@@ -624,32 +624,32 @@
     {
       "band": "HIGH",
       "threshold": 0.85,
-      "precision": 0.9077,
-      "recall": 0.8939,
-      "f1": 0.9008,
-      "flagged": 65,
-      "true_positives": 59,
-      "false_positives": 6
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "flagged": 66,
+      "true_positives": 66,
+      "false_positives": 0
     },
     {
       "band": "MEDIUM",
       "threshold": 0.5,
-      "precision": 0.8158,
-      "recall": 0.9394,
-      "f1": 0.8732,
-      "flagged": 76,
-      "true_positives": 62,
-      "false_positives": 14
+      "precision": 0.9851,
+      "recall": 1.0,
+      "f1": 0.9925,
+      "flagged": 67,
+      "true_positives": 66,
+      "false_positives": 1
     }
   ],
   "monetary": {
-    "inr_prevented": 52340.0,
-    "inr_friction_cost": 4890.5
+    "inr_prevented": 60770.74,
+    "inr_friction_cost": 0.0
   },
   "camouflage": {
     "n_claims": 89,
-    "false_flag_rate_high": 0.0562,
-    "false_flag_rate_medium": 0.1573
+    "false_flag_rate_high": 0.0,
+    "false_flag_rate_medium": 0.0
   },
   "feature_importance": [
     {
